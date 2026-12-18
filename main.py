@@ -5,7 +5,9 @@ from fpdf.fonts import FontFace
 
 INPUT_PATH_CSV = Path("./content/ledenlijst_example.csv")
 INPUT_PATH_EXCEL = Path("./content/ledenlijst.xlsx")
+BIN_CSV_PATH = Path("./bin/csv")
 WIJK_COLUMN = "Wijk"
+BIRTH_COLUMN = "Geboorte datum"
 SORT_VALUES = ["Gemeente", "Adres"]
 COUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
 # Som = 190 mm (past exact binnen A4 staand met 10 mm zijmarges)
@@ -16,8 +18,7 @@ OUPUT_FOLDER = Path("./output/")
 
 def main():
     OUPUT_FOLDER.mkdir(parents=True, exist_ok=True)
-    Path("./bin/csv").mkdir(parents=True, exist_ok=True)
-
+    BIN_CSV_PATH.mkdir(parents=True, exist_ok=True)
     readExcel()
     df = cleanRawCsv(INPUT_PATH_CSV)
     parseCSV(df)
@@ -32,12 +33,13 @@ def cleanRawCsv(inputPath):
     df = pd.read_csv(inputPath, delimiter=";", dtype=str, index_col=False)
     df = df.iloc[:, 2:12]
     df = df.drop(columns=COUMNS_TO_DROP)
-    df.to_csv("./bin/csv/intermediate.csv", index=False)
+    df.to_csv(BIN_CSV_PATH/"intermediate.csv", index=False)
     return df
 
 
 def parseCSV(df):
     df[WIJK_COLUMN] = df[WIJK_COLUMN].astype("int64")
+    df[BIRTH_COLUMN] = pd.to_datetime(df[BIRTH_COLUMN], format="mixed", dayfirst=True)
     df_copy = df.copy(deep=True)
 
     for wijk in range(1, df[WIJK_COLUMN].max() + 1):
@@ -50,12 +52,14 @@ def parseCSV(df):
             df_copy = df.copy(deep=True)
             continue
 
+        df_copy[BIRTH_COLUMN] = df_copy[BIRTH_COLUMN].dt.strftime("%d-%m-%Y")
         df_copy = df_copy.fillna("/")
         df_copy = df_copy.sort_values(by=SORT_VALUES)
-        df_copy.to_csv(f"./bin/csv/ledenlijst_{int(wijk)}.csv", index=False)
+        df_copy.to_csv(BIN_CSV_PATH / f"ledenlijst_{int(wijk)}.csv", index=False)
 
         generateWijkPdf(df_copy, int(wijk), OUPUT_FOLDER / f"{int(wijk)}.pdf")
         df_copy = df.copy(deep=True)
+
 
 
 def calculateMembersDict(df):
