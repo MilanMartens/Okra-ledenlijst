@@ -1,12 +1,9 @@
 import threading
 import time
-from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog
-
 import pygame
-
-from parser import parse
+from parser import OUTPUT_FOLDER, parse
 
 
 pygame.init()
@@ -41,9 +38,6 @@ klein_font = pygame.font.SysFont("arial", 16)
 knop_font = pygame.font.SysFont("arial", 20, bold=True)
 
 knop = pygame.Rect(245, 270, 310, 60)
-
-# Pas dit aan als je parser een andere map gebruikt.
-output_map = Path("./output").resolve()
 
 # Mogelijke statussen: "wachten", "laden", "klaar", "fout"
 status = "wachten"
@@ -169,14 +163,14 @@ def teken_scherm():
 
     elif status == "klaar":
         teken_gecentreerde_tekst(
-            "Klaar! Je bestanden staan in de outputmap.",
+            "Klaar! Je bestanden staan in de map wijken.",
             tekst_font,
             GROEN,
             BREEDTE // 2,
             365,
         )
 
-        pad_regels = splits_tekst(str(output_map), klein_font, 550)
+        pad_regels = splits_tekst(str(OUTPUT_FOLDER), klein_font, 550)
 
         for index, regel in enumerate(pad_regels):
             teken_gecentreerde_tekst(
@@ -231,8 +225,6 @@ while running:
                     status = "laden"
                     foutmelding = ""
 
-                    # De verwerking gebeurt op een aparte thread,
-                    # zodat de laadanimatie blijft bewegen.
                     threading.Thread(
                         target=verwerk_bestand,
                         args=(bestandspad,),

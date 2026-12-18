@@ -1,0 +1,5 @@
+pygame
+pandas
+openpyxl
+fpdf2
+pyinstaller

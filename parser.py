@@ -3,74 +3,67 @@ import pandas as pd
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
-INPUT_PATH_CSV = Path("./content/ledenlijst_example.csv")
-INPUT_PATH_EXCEL = Path("./content/ledenlijst.xlsx")
-BIN_CSV_PATH = Path("./bin/csv")
+OUTPUT_FOLDER = Path.home() / "Downloads" / "wijken"
 WIJK_COLUMN = "Wijk"
 BIRTH_COLUMN = "Geboorte datum"
 SORT_VALUES = ["Gemeente", "Adres"]
-COUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
-# Som = 190 mm (past exact binnen A4 staand met 10 mm zijmarges)
+COLUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
+# Som = 190 mm: past binnen A4 staand met 10 mm zijmarges.
 COLUMN_WIDTH = [22, 36, 44, 15, 24, 23, 12, 14]
 ALLOWED_MEMBERSHIP_STATUS = ["A1", "A2", "A3", "B1", "B2", "PWZC"]
-OUPUT_FOLDER = Path("./output/")
 
-def parse(input):
-    INPUT_PATH_EXCEL = Path(input)
-    main()
+def parse(input_path):
+    """Leest de gekozen ledenlijst en maakt een pdf per wijk."""
+    input_path = Path(input_path)
+    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
 
-def main():
-    OUPUT_FOLDER.mkdir(parents=True, exist_ok=True)
-    BIN_CSV_PATH.mkdir(parents=True, exist_ok=True)
-    readExcel()
-    df = cleanRawCsv(INPUT_PATH_CSV)
-    parseCSV(df)
+    df = read_excel(input_path)
+    df = clean_data(df)
+    parse_csv(df)
 
 
-def readExcel():
-    df = pd.read_excel(INPUT_PATH_EXCEL)
-    df.to_csv(INPUT_PATH_CSV, index=False, encoding="utf-8-sig", sep=";")
+def read_excel(input_path):
+    # dtype=str voorkomt bijvoorbeeld dat voorloopnullen in postcodes
+    # verloren gaan, voor zover ze als tekst in Excel zijn opgeslagen.
+    return pd.read_excel(input_path, dtype=str)
 
 
-def cleanRawCsv(inputPath):
-    df = pd.read_csv(inputPath, delimiter=";", dtype=str, index_col=False)
-    df = df.iloc[:, 2:12]
-    df = df.drop(columns=COUMNS_TO_DROP)
-    df.to_csv(BIN_CSV_PATH/"intermediate.csv", index=False)
+def clean_data(df):
+    df = df.iloc[:, 2:12].copy()
+    df = df.drop(columns=COLUMNS_TO_DROP)
     return df
 
 
-def parseCSV(df):
+def parse_csv(df):
     df[WIJK_COLUMN] = df[WIJK_COLUMN].astype("int64")
-    df[BIRTH_COLUMN] = pd.to_datetime(df[BIRTH_COLUMN], format="mixed", dayfirst=True)
-    df_copy = df.copy(deep=True)
+    df[BIRTH_COLUMN] = pd.to_datetime(
+        df[BIRTH_COLUMN],
+        format="mixed",
+        dayfirst=True,
+    )
 
     for wijk in range(1, df[WIJK_COLUMN].max() + 1):
-        df_copy = df_copy.where(df_copy[WIJK_COLUMN] == wijk)
+        wijk_df = df.loc[df[WIJK_COLUMN] == wijk].copy()
 
-        if df_copy.isna().all(axis=1).any():
-            df_copy = df_copy.dropna(how="all")
-
-        if df_copy.size == 0:
-            df_copy = df.copy(deep=True)
+        if wijk_df.empty:
             continue
 
-        df_copy[BIRTH_COLUMN] = df_copy[BIRTH_COLUMN].dt.strftime("%d-%m-%Y")
-        df_copy = df_copy.fillna("/")
-        df_copy = df_copy.sort_values(by=SORT_VALUES)
-        df_copy.to_csv(BIN_CSV_PATH / f"ledenlijst_{int(wijk)}.csv", index=False)
+        wijk_df[BIRTH_COLUMN] = wijk_df[BIRTH_COLUMN].dt.strftime("%d-%m-%Y")
+        wijk_df = wijk_df.fillna("/")
+        wijk_df = wijk_df.sort_values(by=SORT_VALUES)
 
-        generateWijkPdf(df_copy, int(wijk), OUPUT_FOLDER / f"{int(wijk)}.pdf")
-        df_copy = df.copy(deep=True)
-
+        output_path = OUTPUT_FOLDER / f"{wijk}.pdf"
+        generate_wijk_pdf(wijk_df, wijk, output_path)
 
 
-def calculateMembersDict(df):
+def calculate_members_dict(df):
     status_column = df.iloc[:, -1]
     member_dict = {status: 0 for status in ALLOWED_MEMBERSHIP_STATUS}
+
     for status in status_column:
         if status in member_dict:
             member_dict[status] += 1
+
     return member_dict
 
 
@@ -85,7 +78,7 @@ def draw_summary_table(
 ) -> float:
     w_left, w_right = widths
 
-    # Header
+    # Hoofding
     pdf.set_xy(x, y)
     pdf.set_fill_color(243, 244, 246)
     pdf.set_font("Helvetica", style="B", size=9)
@@ -93,19 +86,21 @@ def draw_summary_table(
     pdf.cell(w_right, row_h, headers[1], border=1, align="R", fill=True)
 
     # Rijen
-    cur_y = y + row_h
+    current_y = y + row_h
     pdf.set_font("Helvetica", size=9)
+
     for label, value in rows:
-        pdf.set_xy(x, cur_y)
+        pdf.set_xy(x, current_y)
         pdf.cell(w_left, row_h, str(label), border=1, align="L")
         pdf.cell(w_right, row_h, str(value), border=1, align="R")
-        cur_y += row_h
+        current_y += row_h
 
-    return cur_y
+    return current_y
 
 
-def generateWijkPdf(df, wijk, output_path: Path):
-    member_dict = calculateMembersDict(df)
+def generate_wijk_pdf(df, wijk, output_path: Path):
+    member_dict = calculate_members_dict(df)
+
     booklets = member_dict.get("A1", 0) + member_dict.get("A3", 0)
     newspaper = booklets + member_dict.get("B1", 0)
 
@@ -122,11 +117,11 @@ def generateWijkPdf(df, wijk, output_path: Path):
     pdf.cell(0, 6.5, "TODO NAME", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
-    # Twee aparte samenvattingstabellen naast elkaar: [Tabel A]     [Tabel B]
+    # Twee samenvattingstabellen naast elkaar.
     y_top = pdf.get_y()
     left_x = pdf.l_margin
-    table_widths = (62, 23)  # 85 mm per tabel
-    gap = 20  # 85 + 20 + 85 = 190 mm
+    table_widths = (62, 23)
+    gap = 20
     right_x = left_x + sum(table_widths) + gap
 
     y_after_a = draw_summary_table(
@@ -135,7 +130,10 @@ def generateWijkPdf(df, wijk, output_path: Path):
         y=y_top,
         widths=table_widths,
         headers=("Omschrijving", "Aantal"),
-        rows=[("krantjes", newspaper), ("Boekjes", booklets)],
+        rows=[
+            ("krantjes", newspaper),
+            ("Boekjes", booklets),
+        ],
     )
 
     y_after_b = draw_summary_table(
@@ -144,7 +142,10 @@ def generateWijkPdf(df, wijk, output_path: Path):
         y=y_top,
         widths=table_widths,
         headers=("Aantal leden", ""),
-        rows=[(status, str(count)) for status, count in member_dict.items()],
+        rows=[
+            (status, str(count))
+            for status, count in member_dict.items()
+        ],
     )
 
     pdf.set_xy(left_x, max(y_after_a, y_after_b) + 6)
@@ -155,6 +156,7 @@ def generateWijkPdf(df, wijk, output_path: Path):
         fill_color=(243, 244, 246),
         color=(17, 17, 17),
     )
+
     headers = [
         "Geboorte datum",
         "Naam",
@@ -165,7 +167,9 @@ def generateWijkPdf(df, wijk, output_path: Path):
         "Wijk",
         "status",
     ]
+
     pdf.set_font("Helvetica", size=7.5)
+
     with pdf.table(
         headings_style=header_style,
         borders_layout="ALL",
@@ -173,26 +177,38 @@ def generateWijkPdf(df, wijk, output_path: Path):
         line_height=4.5,
         padding=1.2,
     ) as table:
-        hdr = table.row()
-        for col_name in headers:
-            hdr.cell(col_name, align="L")
+        header_row = table.row()
+
+        for column_name in headers:
+            header_row.cell(column_name, align="L")
 
         for values in df.values:
             row = table.row()
-            for idx, val in enumerate(values):
-                text = "" if pd.isna(val) else str(val)
-                align = "R" if idx == 3 else "L"
+
+            for index, value in enumerate(values):
+                text = "" if pd.isna(value) else str(value)
+                align = "R" if index == 3 else "L"
                 row.cell(text, align=align)
 
     pdf.ln(5)
 
     # Voettekst / legenda
     pdf.set_font("Helvetica", style="B", size=9)
-    pdf.cell(0, 5, "OKRA boekje voor de A1 en A3 leden", new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 5, "OKRA krantje voor A1, A3 en B1 leden", new_x="LMARGIN", new_y="NEXT")
+
+    pdf.cell(
+        0,
+        5,
+        "OKRA boekje voor de A1 en A3 leden",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+
+    pdf.cell(
+        0,
+        5,
+        "OKRA krantje voor A1, A3 en B1 leden",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
 
     pdf.output(str(output_path))
-
-
-if __name__ == "__main__":
-    main()
