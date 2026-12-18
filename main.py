@@ -8,7 +8,8 @@ INPUT_PATH_EXCEL = Path("./content/ledenlijst.xlsx")
 WIJK_COLUMN = "Wijk"
 SORT_VALUES = ["Gemeente", "Adres"]
 COUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
-COLUMN_WIDTH = [18, 30, 35, 12, 20, 18, 10, 10]
+# Som = 190 mm (past exact binnen A4 staand met 10 mm zijmarges)
+COLUMN_WIDTH = [22, 36, 44, 15, 24, 23, 12, 14]
 ALLOWED_MEMBERSHIP_STATUS = ["A1", "A2", "A3", "B1", "B2", "PWZC"]
 OUPUT_FOLDER = Path("./output/")
 
@@ -73,20 +74,20 @@ def draw_summary_table(
     widths: tuple[float, float],
     headers: tuple[str, str],
     rows: list[tuple[str, str]],
-    row_h: float = 6.0,
+    row_h: float = 5.5,
 ) -> float:
     w_left, w_right = widths
 
     # Header
     pdf.set_xy(x, y)
     pdf.set_fill_color(243, 244, 246)
-    pdf.set_font("Helvetica", style="B", size=9.5)
+    pdf.set_font("Helvetica", style="B", size=9)
     pdf.cell(w_left, row_h, headers[0], border=1, align="L", fill=True)
     pdf.cell(w_right, row_h, headers[1], border=1, align="R", fill=True)
 
     # Rijen
     cur_y = y + row_h
-    pdf.set_font("Helvetica", size=9.5)
+    pdf.set_font("Helvetica", size=9)
     for label, value in rows:
         pdf.set_xy(x, cur_y)
         pdf.cell(w_left, row_h, str(label), border=1, align="L")
@@ -101,23 +102,24 @@ def generateWijkPdf(df, wijk, output_path: Path):
     booklets = member_dict.get("A1", 0) + member_dict.get("A3", 0)
     newspaper = booklets + member_dict.get("B1", 0)
 
-    pdf = FPDF(orientation="L", unit="mm", format="A4")
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_margins(left=10, top=12, right=10)
     pdf.set_auto_page_break(auto=True, margin=12)
     pdf.add_page()
 
     # Titel
-    pdf.set_font("Helvetica", style="B", size=16)
-    pdf.cell(0, 9, f"Wijk: {wijk}", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", style="B", size=15)
+    pdf.cell(0, 8, f"Wijk: {wijk}", new_x="LMARGIN", new_y="NEXT")
 
-    pdf.set_font("Helvetica", style="BIU", size=12)
-    pdf.cell(0, 7, "TODO NAME", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(4)
+    pdf.set_font("Helvetica", style="BIU", size=11)
+    pdf.cell(0, 6.5, "TODO NAME", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
 
     # Twee aparte samenvattingstabellen naast elkaar: [Tabel A]     [Tabel B]
     y_top = pdf.get_y()
     left_x = pdf.l_margin
-    table_widths = (65, 25)  # totaal 90 mm
-    gap = 16
+    table_widths = (62, 23)  # 85 mm per tabel
+    gap = 20  # 85 + 20 + 85 = 190 mm
     right_x = left_x + sum(table_widths) + gap
 
     y_after_a = draw_summary_table(
@@ -138,7 +140,7 @@ def generateWijkPdf(df, wijk, output_path: Path):
         rows=[(status, str(count)) for status, count in member_dict.items()],
     )
 
-    pdf.set_xy(left_x, max(y_after_a, y_after_b) + 7)
+    pdf.set_xy(left_x, max(y_after_a, y_after_b) + 6)
 
     # Ledenlijst
     header_style = FontFace(
@@ -156,13 +158,13 @@ def generateWijkPdf(df, wijk, output_path: Path):
         "Wijk",
         "status",
     ]
-    pdf.set_font("Helvetica", size=8.5)
+    pdf.set_font("Helvetica", size=7.5)
     with pdf.table(
         headings_style=header_style,
         borders_layout="ALL",
         col_widths=COLUMN_WIDTH,
-        line_height=5,
-        padding=1.5,
+        line_height=4.5,
+        padding=1.2,
     ) as table:
         hdr = table.row()
         for col_name in headers:
@@ -170,16 +172,17 @@ def generateWijkPdf(df, wijk, output_path: Path):
 
         for values in df.values:
             row = table.row()
-            for val in values:
+            for idx, val in enumerate(values):
                 text = "" if pd.isna(val) else str(val)
-                row.cell(text, align="L")
+                align = "R" if idx == 3 else "L"
+                row.cell(text, align=align)
 
-    pdf.ln(6)
+    pdf.ln(5)
 
     # Voettekst / legenda
-    pdf.set_font("Helvetica", style="B", size=9.5)
-    pdf.cell(0, 5.5, "OKRA boekje voor de A1 en A3 leden", new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 5.5, "OKRA krantje voor A1, A3 en B1 leden", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", style="B", size=9)
+    pdf.cell(0, 5, "OKRA boekje voor de A1 en A3 leden", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 5, "OKRA krantje voor A1, A3 en B1 leden", new_x="LMARGIN", new_y="NEXT")
 
     pdf.output(str(output_path))
 
