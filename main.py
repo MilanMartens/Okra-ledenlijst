@@ -1,195 +1,251 @@
+import threading
+import time
 from pathlib import Path
-import pandas as pd
-from fpdf import FPDF
-from fpdf.fonts import FontFace
+import tkinter as tk
+from tkinter import filedialog
 
-INPUT_PATH_CSV = Path("./content/ledenlijst_example.csv")
-INPUT_PATH_EXCEL = Path("./content/ledenlijst.xlsx")
-BIN_CSV_PATH = Path("./bin/csv")
-WIJK_COLUMN = "Wijk"
-BIRTH_COLUMN = "Geboorte datum"
-SORT_VALUES = ["Gemeente", "Adres"]
-COUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
-# Som = 190 mm (past exact binnen A4 staand met 10 mm zijmarges)
-COLUMN_WIDTH = [22, 36, 44, 15, 24, 23, 12, 14]
-ALLOWED_MEMBERSHIP_STATUS = ["A1", "A2", "A3", "B1", "B2", "PWZC"]
-OUPUT_FOLDER = Path("./output/")
+import pygame
+
+from parser import parse
 
 
-def main():
-    OUPUT_FOLDER.mkdir(parents=True, exist_ok=True)
-    BIN_CSV_PATH.mkdir(parents=True, exist_ok=True)
-    readExcel()
-    df = cleanRawCsv(INPUT_PATH_CSV)
-    parseCSV(df)
+pygame.init()
+
+BREEDTE = 800
+HOOGTE = 600
+
+screen = pygame.display.set_mode((BREEDTE, HOOGTE))
+pygame.display.set_caption("Ledenlijst verwerken")
+clock = pygame.time.Clock()
+
+# Tkinter is alleen nodig voor de bestandskiezer.
+root = tk.Tk()
+root.withdraw()
+
+# Kleuren
+ACHTERGROND = (242, 245, 249)
+KAART = (255, 255, 255)
+TEKST = (31, 41, 55)
+SUBTEKST = (107, 114, 128)
+BLAUW = (37, 99, 235)
+BLAUW_HOVER = (29, 78, 216)
+RAND = (226, 232, 240)
+GROEN = (22, 163, 74)
+ROOD = (220, 38, 38)
+WIT = (255, 255, 255)
+
+# Lettertypes
+titel_font = pygame.font.SysFont("arial", 34, bold=True)
+tekst_font = pygame.font.SysFont("arial", 20)
+klein_font = pygame.font.SysFont("arial", 16)
+knop_font = pygame.font.SysFont("arial", 20, bold=True)
+
+knop = pygame.Rect(245, 270, 310, 60)
+
+# Pas dit aan als je parser een andere map gebruikt.
+output_map = Path("./output").resolve()
+
+# Mogelijke statussen: "wachten", "laden", "klaar", "fout"
+status = "wachten"
+foutmelding = ""
 
 
-def readExcel():
-    df = pd.read_excel(INPUT_PATH_EXCEL)
-    df.to_csv(INPUT_PATH_CSV, index=False, encoding="utf-8-sig", sep=";")
+def log(bericht):
+    """Toont een tijdstip en bericht in de terminal."""
+    tijdstip = time.strftime("%H:%M:%S")
+    print(f"[{tijdstip}] {bericht}", flush=True)
 
 
-def cleanRawCsv(inputPath):
-    df = pd.read_csv(inputPath, delimiter=";", dtype=str, index_col=False)
-    df = df.iloc[:, 2:12]
-    df = df.drop(columns=COUMNS_TO_DROP)
-    df.to_csv(BIN_CSV_PATH/"intermediate.csv", index=False)
-    return df
+def kies_bestand():
+    log("Bestandskiezer wordt geopend...")
 
-
-def parseCSV(df):
-    df[WIJK_COLUMN] = df[WIJK_COLUMN].astype("int64")
-    df[BIRTH_COLUMN] = pd.to_datetime(df[BIRTH_COLUMN], format="mixed", dayfirst=True)
-    df_copy = df.copy(deep=True)
-
-    for wijk in range(1, df[WIJK_COLUMN].max() + 1):
-        df_copy = df_copy.where(df_copy[WIJK_COLUMN] == wijk)
-
-        if df_copy.isna().all(axis=1).any():
-            df_copy = df_copy.dropna(how="all")
-
-        if df_copy.size == 0:
-            df_copy = df.copy(deep=True)
-            continue
-
-        df_copy[BIRTH_COLUMN] = df_copy[BIRTH_COLUMN].dt.strftime("%d-%m-%Y")
-        df_copy = df_copy.fillna("/")
-        df_copy = df_copy.sort_values(by=SORT_VALUES)
-        df_copy.to_csv(BIN_CSV_PATH / f"ledenlijst_{int(wijk)}.csv", index=False)
-
-        generateWijkPdf(df_copy, int(wijk), OUPUT_FOLDER / f"{int(wijk)}.pdf")
-        df_copy = df.copy(deep=True)
-
-
-
-def calculateMembersDict(df):
-    status_column = df.iloc[:, -1]
-    member_dict = {status: 0 for status in ALLOWED_MEMBERSHIP_STATUS}
-    for status in status_column:
-        if status in member_dict:
-            member_dict[status] += 1
-    return member_dict
-
-
-def draw_summary_table(
-    pdf: FPDF,
-    x: float,
-    y: float,
-    widths: tuple[float, float],
-    headers: tuple[str, str],
-    rows: list[tuple[str, str]],
-    row_h: float = 5.5,
-) -> float:
-    w_left, w_right = widths
-
-    # Header
-    pdf.set_xy(x, y)
-    pdf.set_fill_color(243, 244, 246)
-    pdf.set_font("Helvetica", style="B", size=9)
-    pdf.cell(w_left, row_h, headers[0], border=1, align="L", fill=True)
-    pdf.cell(w_right, row_h, headers[1], border=1, align="R", fill=True)
-
-    # Rijen
-    cur_y = y + row_h
-    pdf.set_font("Helvetica", size=9)
-    for label, value in rows:
-        pdf.set_xy(x, cur_y)
-        pdf.cell(w_left, row_h, str(label), border=1, align="L")
-        pdf.cell(w_right, row_h, str(value), border=1, align="R")
-        cur_y += row_h
-
-    return cur_y
-
-
-def generateWijkPdf(df, wijk, output_path: Path):
-    member_dict = calculateMembersDict(df)
-    booklets = member_dict.get("A1", 0) + member_dict.get("A3", 0)
-    newspaper = booklets + member_dict.get("B1", 0)
-
-    pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_margins(left=10, top=12, right=10)
-    pdf.set_auto_page_break(auto=True, margin=12)
-    pdf.add_page()
-
-    # Titel
-    pdf.set_font("Helvetica", style="B", size=15)
-    pdf.cell(0, 8, f"Wijk: {wijk}", new_x="LMARGIN", new_y="NEXT")
-
-    pdf.set_font("Helvetica", style="BIU", size=11)
-    pdf.cell(0, 6.5, "TODO NAME", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
-
-    # Twee aparte samenvattingstabellen naast elkaar: [Tabel A]     [Tabel B]
-    y_top = pdf.get_y()
-    left_x = pdf.l_margin
-    table_widths = (62, 23)  # 85 mm per tabel
-    gap = 20  # 85 + 20 + 85 = 190 mm
-    right_x = left_x + sum(table_widths) + gap
-
-    y_after_a = draw_summary_table(
-        pdf,
-        x=left_x,
-        y=y_top,
-        widths=table_widths,
-        headers=("Omschrijving", "Aantal"),
-        rows=[("krantjes", newspaper), ("Boekjes", booklets)],
+    pad = filedialog.askopenfilename(
+        title="Kies je ledenlijst",
+        filetypes=[("Excel-bestanden", "*.xlsx")],
     )
 
-    y_after_b = draw_summary_table(
-        pdf,
-        x=right_x,
-        y=y_top,
-        widths=table_widths,
-        headers=("Aantal leden", ""),
-        rows=[(status, str(count)) for status, count in member_dict.items()],
+    log("Bestandskiezer heeft het pad teruggegeven.")
+    return pad
+
+
+def verwerk_bestand(pad):
+    global status, foutmelding
+
+    log(f"Bestand gekozen: {pad}")
+    log("Parsing begint...")
+
+    start = time.perf_counter()
+
+    try:
+        parse(pad)
+
+        duur = time.perf_counter() - start
+        log(f"Parsing klaar na {duur:.2f} seconden.")
+        status = "klaar"
+
+    except Exception as fout:
+        duur = time.perf_counter() - start
+        log(f"Fout na {duur:.2f} seconden: {fout}")
+
+        foutmelding = str(fout)
+        status = "fout"
+
+
+def teken_gecentreerde_tekst(tekst, font, kleur, midden_x, y):
+    afbeelding = font.render(tekst, True, kleur)
+    positie = afbeelding.get_rect(midtop=(midden_x, y))
+    screen.blit(afbeelding, positie)
+
+
+def splits_tekst(tekst, font, maximale_breedte):
+    """Splitst tekst in regels die binnen de beschikbare breedte passen."""
+    woorden = tekst.split()
+    regels = []
+    regel = ""
+
+    for woord in woorden:
+        nieuwe_regel = f"{regel} {woord}".strip()
+
+        if font.size(nieuwe_regel)[0] <= maximale_breedte:
+            regel = nieuwe_regel
+        else:
+            if regel:
+                regels.append(regel)
+
+            regel = woord
+
+    if regel:
+        regels.append(regel)
+
+    return regels
+
+
+def teken_scherm():
+    screen.fill(ACHTERGROND)
+
+    kaart = pygame.Rect(80, 65, 640, 470)
+    pygame.draw.rect(screen, KAART, kaart, border_radius=18)
+    pygame.draw.rect(screen, RAND, kaart, width=1, border_radius=18)
+
+    teken_gecentreerde_tekst(
+        "Ledenlijst verwerken",
+        titel_font,
+        TEKST,
+        BREEDTE // 2,
+        110,
     )
 
-    pdf.set_xy(left_x, max(y_after_a, y_after_b) + 6)
-
-    # Ledenlijst
-    header_style = FontFace(
-        emphasis="BOLD",
-        fill_color=(243, 244, 246),
-        color=(17, 17, 17),
+    teken_gecentreerde_tekst(
+        "Kies een Excel-bestand om te beginnen.",
+        tekst_font,
+        SUBTEKST,
+        BREEDTE // 2,
+        165,
     )
-    headers = [
-        "Geboorte datum",
-        "Naam",
-        "Adres",
-        "Post code",
-        "Gemeente",
-        "Telefoon",
-        "Wijk",
-        "status",
-    ]
-    pdf.set_font("Helvetica", size=7.5)
-    with pdf.table(
-        headings_style=header_style,
-        borders_layout="ALL",
-        col_widths=COLUMN_WIDTH,
-        line_height=4.5,
-        padding=1.2,
-    ) as table:
-        hdr = table.row()
-        for col_name in headers:
-            hdr.cell(col_name, align="L")
 
-        for values in df.values:
-            row = table.row()
-            for idx, val in enumerate(values):
-                text = "" if pd.isna(val) else str(val)
-                align = "R" if idx == 3 else "L"
-                row.cell(text, align=align)
+    muis_op_knop = knop.collidepoint(pygame.mouse.get_pos())
 
-    pdf.ln(5)
+    if muis_op_knop and status != "laden":
+        knop_kleur = BLAUW_HOVER
+    else:
+        knop_kleur = BLAUW
 
-    # Voettekst / legenda
-    pdf.set_font("Helvetica", style="B", size=9)
-    pdf.cell(0, 5, "OKRA boekje voor de A1 en A3 leden", new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 5, "OKRA krantje voor A1, A3 en B1 leden", new_x="LMARGIN", new_y="NEXT")
+    pygame.draw.rect(screen, knop_kleur, knop, border_radius=10)
 
-    pdf.output(str(output_path))
+    knoptekst = knop_font.render("Kies je ledenlijst", True, WIT)
+    screen.blit(knoptekst, knoptekst.get_rect(center=knop.center))
+
+    if status == "laden":
+        aantal_puntjes = (pygame.time.get_ticks() // 400) % 4
+        laadtekst = "Bezig met verwerken" + "." * aantal_puntjes
+
+        teken_gecentreerde_tekst(
+            laadtekst,
+            tekst_font,
+            BLAUW,
+            BREEDTE // 2,
+            370,
+        )
+
+    elif status == "klaar":
+        teken_gecentreerde_tekst(
+            "Klaar! Je bestanden staan in de outputmap.",
+            tekst_font,
+            GROEN,
+            BREEDTE // 2,
+            365,
+        )
+
+        pad_regels = splits_tekst(str(output_map), klein_font, 550)
+
+        for index, regel in enumerate(pad_regels):
+            teken_gecentreerde_tekst(
+                regel,
+                klein_font,
+                SUBTEKST,
+                BREEDTE // 2,
+                405 + index * 22,
+            )
+
+    elif status == "fout":
+        teken_gecentreerde_tekst(
+            "Er is iets misgegaan tijdens het verwerken.",
+            tekst_font,
+            ROOD,
+            BREEDTE // 2,
+            365,
+        )
+
+        fout_regels = splits_tekst(foutmelding, klein_font, 550)
+
+        for index, regel in enumerate(fout_regels[:3]):
+            teken_gecentreerde_tekst(
+                regel,
+                klein_font,
+                ROOD,
+                BREEDTE // 2,
+                405 + index * 22,
+            )
+
+    pygame.display.flip()
 
 
-if __name__ == "__main__":
-    main()
+running = True
+
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        elif (
+            event.type == pygame.MOUSEBUTTONDOWN
+            and event.button == 1
+            and status != "laden"
+        ):
+            if knop.collidepoint(event.pos):
+                bestandspad = kies_bestand()
+
+                if bestandspad:
+                    log("Thread wordt gestart...")
+
+                    status = "laden"
+                    foutmelding = ""
+
+                    # De verwerking gebeurt op een aparte thread,
+                    # zodat de laadanimatie blijft bewegen.
+                    threading.Thread(
+                        target=verwerk_bestand,
+                        args=(bestandspad,),
+                        daemon=True,
+                    ).start()
+
+                    log("Thread is gestart.")
+
+                else:
+                    log("Geen bestand gekozen.")
+
+    teken_scherm()
+    clock.tick(60)
+
+root.destroy()
+pygame.quit()
