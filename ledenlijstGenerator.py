@@ -1,83 +1,28 @@
 from pathlib import Path
+
 import pandas as pd
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
+from excel_parser import calculate_members_dict, parse
+from okra_constants import BIRTH_COLUMN, SORT_VALUES, WIJK_COLUMN
+
 OUTPUT_FOLDER = Path.home() / "Downloads" / "wijken"
-WIJK_COLUMN = "Wijk"
-BIRTH_COLUMN = "Geboorte datum"
-WIJKVERANTWOORDELIJKEN_YEAR = "sinds jaar"
-SORT_VALUES = ["Gemeente", "Adres"]
-COLUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
-COLUMNS_RELEVANT_TO_WIJKVERANTWOORDELIJKE =  ["naam", WIJKVERANTWOORDELIJKEN_YEAR, WIJK_COLUMN.lower()]
 # Som = 190 mm: past binnen A4 staand met 10 mm zijmarges.
 COLUMN_WIDTH = [22, 36, 44, 15, 24, 23, 12, 14]
-ALLOWED_MEMBERSHIP_STATUS = ["A1", "A2", "A3", "B1", "B2", "PWZC"]
-FUNCTIE_LEDEN_SHEET_NAME = "FunctieLeden"
-TITLE_ABOVE_TABLE_WIJKVERANTWOORDELIJKEN = "Wijkverantwoordelijken"
-WIJKVERANTWOORDELIJKEN_NAMES = dict()
 
-def parse(input_path):
-    """Leest de gekozen ledenlijst en maakt een pdf per wijk."""
-    input_path = Path(input_path)
+
+def createPdf(input_path):
+    """Leest de Excelgegevens en maakt een pdf per wijk."""
     OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
-
-    df = read_excel(input_path)
-    df = clean_data(df)
-    df_names = read_and_clean_excel(input_path)
-    parse_csv(df)
+    generateWijkenPdf(*parse(input_path))
 
 
-def read_excel(input_path):
-    # Voorloopnullen blijven behouden als ze in Excel als tekst zijn opgeslagen.
-    return pd.read_excel(input_path, dtype=str)
+def generateWijkenPdf(df, wijkverantwoordelijken_names):
+    df = df.copy()
 
-
-def clean_data(df):
-    df = df.iloc[:, 2:12].copy()
-    df = df.drop(columns=COLUMNS_TO_DROP)
-    return df
-
-def read_and_clean_excel(input_path):
-    df_raw = pd.read_excel(input_path, dtype=str, sheet_name=FUNCTIE_LEDEN_SHEET_NAME, header=None)
-    df_wijkverantwoordelijke = getWijkVerantwoordelijkeDF(df_raw)
-    generateWijkVerantwoordelijkeNames(df_wijkverantwoordelijke)
-
-
-def getWijkVerantwoordelijkeDF(df_raw):
-    start_idx = df_raw[df_raw[0].str.contains(TITLE_ABOVE_TABLE_WIJKVERANTWOORDELIJKEN, case=False, na=False)].index[0]
-    header_idx = df_raw.loc[start_idx + 1:].dropna(how="all").index[0]
-    na_header = df_raw.loc[header_idx + 1:]
-    lege_rijen = na_header[na_header.isna().all(axis=1)]
-    end_idx = lege_rijen.index[0] if not lege_rijen.empty else len(df_raw)
-    df_wijk = df_raw.loc[header_idx + 1 : end_idx - 1].copy()
-    df_wijk.columns = df_raw.loc[header_idx].str.strip()
-    return df_wijk.reset_index(drop=True)
-
-def generateWijkVerantwoordelijkeNames(df):
-    global WIJKVERANTWOORDELIJKEN_NAMES
-    df = createDubbelRecordIfMoreWijken(df)
-    df_temp = df[COLUMNS_RELEVANT_TO_WIJKVERANTWOORDELIJKE].copy()
-    df_temp[WIJKVERANTWOORDELIJKEN_YEAR] = pd.to_numeric(df_temp[WIJKVERANTWOORDELIJKEN_YEAR], errors="coerce")
-    df_temp = df_temp.sort_values(by=WIJKVERANTWOORDELIJKEN_YEAR, ascending=True, na_position="first")
-    WIJKVERANTWOORDELIJKEN_NAMES = dict(zip(df_temp[WIJK_COLUMN.lower()], df_temp["naam"]))
-
-def createDubbelRecordIfMoreWijken(df):
-    # 1. Splits op '+' (met eventuele spaties ervoor of erna) en klap uit naar aparte rijen
-    df[WIJK_COLUMN.lower()] = (
-        df[WIJK_COLUMN.lower()]
-        .fillna("")
-        .str.split(r"\s*\+\s*", regex=True)
-    )
-
-    df = df.explode(WIJK_COLUMN.lower(), ignore_index=True)
-
-    # 2. Schoon spaties op en verwijder eventueel lege wijk-rijen
-    df[WIJK_COLUMN.lower()] = df[WIJK_COLUMN.lower()].str.strip()
-    return df[df[WIJK_COLUMN.lower()] != ""].reset_index(drop=True)
-    
-def parse_csv(df):
     df[WIJK_COLUMN] = df[WIJK_COLUMN].astype("int64")
+
     df[BIRTH_COLUMN] = pd.to_datetime(
         df[BIRTH_COLUMN],
         format="mixed",
@@ -95,18 +40,13 @@ def parse_csv(df):
         wijk_df = wijk_df.sort_values(by=SORT_VALUES)
 
         output_path = OUTPUT_FOLDER / f"{wijk}.pdf"
-        generate_wijk_pdf(wijk_df, wijk, output_path)
+        naam = wijkverantwoordelijken_names.get(str(wijk), "")
 
+        # Als de naam in Excel leeg is, geven we een lege tekst door.
+        if pd.isna(naam):
+            naam = ""
 
-def calculate_members_dict(df):
-    status_column = df.iloc[:, -1]
-    member_dict = {status: 0 for status in ALLOWED_MEMBERSHIP_STATUS}
-
-    for status in status_column:
-        if status in member_dict:
-            member_dict[status] += 1
-
-    return member_dict
+        generate_wijk_pdf(wijk_df, wijk, output_path, naam)
 
 
 def draw_summary_table(
@@ -171,7 +111,7 @@ def draw_summary_table(
     return current_y
 
 
-def generate_wijk_pdf(df, wijk, output_path: Path):
+def generate_wijk_pdf(df, wijk, output_path: Path, naam):
     member_dict = calculate_members_dict(df)
 
     booklets = member_dict.get("A1", 0) + member_dict.get("A3", 0)
@@ -194,7 +134,6 @@ def generate_wijk_pdf(df, wijk, output_path: Path):
     )
 
     pdf.set_font("Helvetica", style="BIU", size=11)
-    naam = WIJKVERANTWOORDELIJKEN_NAMES.get(str(wijk))
 
     pdf.cell(
         0,
