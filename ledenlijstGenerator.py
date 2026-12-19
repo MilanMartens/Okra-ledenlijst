@@ -181,6 +181,17 @@ def generate_wijk_pdf(df, wijk, output_path: Path, naam):
     # De ledenlijst begint onder de langste van de twee tabellen.
     pdf.set_xy(left_x, max(y_after_a, y_after_b) + 6)
 
+    # Titel boven de ledenlijst
+    pdf.set_font("Helvetica", style="B", size=12)
+    pdf.cell(
+        0,
+        7,
+        "Uw ledenlijst:",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+    pdf.ln(1.5)
+
     # Ledenlijst
     header_style = FontFace(
         emphasis="BOLD",
