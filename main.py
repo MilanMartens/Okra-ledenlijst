@@ -3,7 +3,7 @@ import time
 import tkinter as tk
 from tkinter import filedialog
 import pygame
-from parser import OUTPUT_FOLDER, parse
+from ledenlijstGenerator import OUTPUT_FOLDER, createPdf
 
 
 pygame.init()
@@ -71,7 +71,7 @@ def verwerk_bestand(pad):
     start = time.perf_counter()
 
     try:
-        parse(pad)
+        createPdf(pad)
 
         duur = time.perf_counter() - start
         log(f"Parsing klaar na {duur:.2f} seconden.")
