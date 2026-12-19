@@ -23,8 +23,7 @@ def parse(input_path):
 
 
 def read_excel(input_path):
-    # dtype=str voorkomt bijvoorbeeld dat voorloopnullen in postcodes
-    # verloren gaan, voor zover ze als tekst in Excel zijn opgeslagen.
+    # Voorloopnullen blijven behouden als ze in Excel als tekst zijn opgeslagen.
     return pd.read_excel(input_path, dtype=str)
 
 
@@ -82,8 +81,24 @@ def draw_summary_table(
     pdf.set_xy(x, y)
     pdf.set_fill_color(243, 244, 246)
     pdf.set_font("Helvetica", style="B", size=9)
-    pdf.cell(w_left, row_h, headers[0], border=1, align="L", fill=True)
-    pdf.cell(w_right, row_h, headers[1], border=1, align="R", fill=True)
+
+    pdf.cell(
+        w_left,
+        row_h,
+        headers[0],
+        border=1,
+        align="L",
+        fill=True,
+    )
+
+    pdf.cell(
+        w_right,
+        row_h,
+        headers[1],
+        border=1,
+        align="R",
+        fill=True,
+    )
 
     # Rijen
     current_y = y + row_h
@@ -91,8 +106,23 @@ def draw_summary_table(
 
     for label, value in rows:
         pdf.set_xy(x, current_y)
-        pdf.cell(w_left, row_h, str(label), border=1, align="L")
-        pdf.cell(w_right, row_h, str(value), border=1, align="R")
+
+        pdf.cell(
+            w_left,
+            row_h,
+            str(label),
+            border=1,
+            align="L",
+        )
+
+        pdf.cell(
+            w_right,
+            row_h,
+            str(value),
+            border=1,
+            align="R",
+        )
+
         current_y += row_h
 
     return current_y
@@ -111,17 +141,34 @@ def generate_wijk_pdf(df, wijk, output_path: Path):
 
     # Titel
     pdf.set_font("Helvetica", style="B", size=15)
-    pdf.cell(0, 8, f"Wijk: {wijk}", new_x="LMARGIN", new_y="NEXT")
+
+    pdf.cell(
+        0,
+        8,
+        f"Wijk: {wijk}",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
 
     pdf.set_font("Helvetica", style="BIU", size=11)
-    pdf.cell(0, 6.5, "TODO NAME", new_x="LMARGIN", new_y="NEXT")
+
+    pdf.cell(
+        0,
+        6.5,
+        "TODO NAME",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+
     pdf.ln(3)
 
-    # Twee samenvattingstabellen naast elkaar.
+    # Twee compacte samenvattingstabellen naast elkaar.
     y_top = pdf.get_y()
     left_x = pdf.l_margin
-    table_widths = (62, 23)
-    gap = 20
+
+    table_widths = (40, 20)
+    gap = 10
+
     right_x = left_x + sum(table_widths) + gap
 
     y_after_a = draw_summary_table(
@@ -148,6 +195,7 @@ def generate_wijk_pdf(df, wijk, output_path: Path):
         ],
     )
 
+    # De ledenlijst begint onder de langste van de twee tabellen.
     pdf.set_xy(left_x, max(y_after_a, y_after_b) + 6)
 
     # Ledenlijst
