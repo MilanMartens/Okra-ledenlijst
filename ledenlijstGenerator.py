@@ -40,7 +40,7 @@ def generateWijkenPdf(df, wijkverantwoordelijken_names):
         wijk_df = wijk_df.sort_values(by=SORT_VALUES)
 
         output_path = OUTPUT_FOLDER / f"{wijk}.pdf"
-        naam = wijkverantwoordelijken_names.get(str(wijk), "")
+        naam = wijkverantwoordelijken_names.get(wijk, "")
 
         # Als de naam in Excel leeg is, geven we een lege tekst door.
         if pd.isna(naam):
