@@ -2,7 +2,8 @@ from pathlib import Path
 import pandas as pd
 from fpdf import FPDF
 from fpdf.fonts import FontFace
-from excel_parser import parse, calculate_members_dict, WIJK_COLUMN, BIRTH_COLUMN, SORT_VALUES
+from excel_parser import parse, calculate_members_dict
+from okra_constants import WIJK_COLUMN, BIRTH_COLUMN, SORT_VALUES
 
 
 OUTPUT_FOLDER = Path.home() / "Downloads" / "wijken"

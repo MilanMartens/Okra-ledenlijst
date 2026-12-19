@@ -1,17 +1,6 @@
 from pathlib import Path
 import pandas as pd
-
-OUTPUT_FOLDER = Path.home() / "Downloads" / "wijken"
-WIJK_COLUMN = "Wijk"
-BIRTH_COLUMN = "Geboorte datum"
-WIJKVERANTWOORDELIJKEN_YEAR = "sinds jaar"
-SORT_VALUES = ["Gemeente", "Adres"]
-COLUMNS_TO_DROP = ["Aansluitings datum", "Huwelijks datum"]
-COLUMNS_RELEVANT_TO_WIJKVERANTWOORDELIJKE = ["naam", WIJKVERANTWOORDELIJKEN_YEAR, WIJK_COLUMN.lower()]
-FUNCTIE_LEDEN_SHEET_NAME = "FunctieLeden"
-TITLE_ABOVE_TABLE_WIJKVERANTWOORDELIJKEN = "Wijkverantwoordelijken"
-ALLOWED_MEMBERSHIP_STATUS = ["A1", "A2", "A3", "B1", "B2", "PWZC"]
-
+from okra_constants import *
 
 def parse(input_path):
     input_path = Path(input_path)
@@ -21,9 +10,9 @@ def parse(input_path):
     wijkverantwoordelijken_names = read_and_clean_excel(input_path)
     return (df, wijkverantwoordelijken_names)
 
-def read_excel(input_path):
+def read_excel(input_path, sheet_name=0, header=0):
     # Voorloopnullen blijven behouden als ze in Excel als tekst zijn opgeslagen.
-    return pd.read_excel(input_path, dtype=str)
+    return pd.read_excel(input_path, dtype=str, sheet_name=sheet_name, header=header)
 
 
 def clean_data(df):
@@ -67,22 +56,21 @@ def getWijkVerantwoordelijkeDF(df_raw):
 
 def generateWijkVerantwoordelijkeNames(df):
     df = createDubbelRecordIfMoreWijken(df)
-
     df_temp = df[COLUMNS_RELEVANT_TO_WIJKVERANTWOORDELIJKE].copy()
+    df_temp = getCurrentWijkVerantwoordelijken(df_temp)
+    return dict(zip(df_temp[WIJK_COLUMN.lower()], df_temp["naam"]))
 
+def getCurrentWijkVerantwoordelijken(df_temp):
     df_temp[WIJKVERANTWOORDELIJKEN_YEAR] = pd.to_numeric(
         df_temp[WIJKVERANTWOORDELIJKEN_YEAR],
         errors="coerce",
     )
 
-    df_temp = df_temp.sort_values(
+    return df_temp.sort_values(
         by=WIJKVERANTWOORDELIJKEN_YEAR,
         ascending=True,
         na_position="first",
     )
-
-    return dict(zip(df_temp[WIJK_COLUMN.lower()], df_temp["naam"]))
-
 
 def createDubbelRecordIfMoreWijken(df):
     df = df.copy()
@@ -110,6 +98,3 @@ def calculate_members_dict(df):
             member_dict[status] += 1
 
     return member_dict
-
-if __name__ == "__main__":
-    parse("./content/ledenlijst.xlsx")
