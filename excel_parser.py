@@ -1,6 +1,9 @@
 from pathlib import Path
+
 import pandas as pd
+
 from okra_constants import *
+
 
 def parse(input_path):
     input_path = Path(input_path)
@@ -60,17 +63,44 @@ def generateWijkVerantwoordelijkeNames(df):
     df_temp = getCurrentWijkVerantwoordelijken(df_temp)
     return dict(zip(df_temp[WIJK_COLUMN.lower()], df_temp["naam"]))
 
-def getCurrentWijkVerantwoordelijken(df_temp):
-    df_temp[WIJKVERANTWOORDELIJKEN_YEAR] = pd.to_numeric(
-        df_temp[WIJKVERANTWOORDELIJKEN_YEAR],
-        errors="coerce",
+def getCurrentWijkVerantwoordelijken(df):
+    wijk_col = WIJK_COLUMN.lower()
+    df_out = df.copy()
+
+    df_out[YEAR_COLUMN] = pd.to_numeric(df_out[YEAR_COLUMN], errors="coerce")
+    df_out[wijk_col] = pd.to_numeric(df_out[wijk_col], errors="coerce")
+
+    return (
+        df_out.sort_values(by=YEAR_COLUMN, ascending=True, na_position="first")
+        .drop_duplicates(subset=[wijk_col], keep="last")
+        .sort_values(by=wijk_col, na_position="last")
+        .reset_index(drop=True)
     )
 
-    return df_temp.sort_values(
-        by=WIJKVERANTWOORDELIJKEN_YEAR,
-        ascending=True,
-        na_position="first",
-    )
+    # # df_temp[WIJKVERANTWOORDELIJKEN_YEAR] = pd.to_numeric(
+    # #     df_temp[WIJKVERANTWOORDELIJKEN_YEAR],
+    # #     errors="coerce",
+    # # )
+
+    # # return df_temp.sort_values(
+    # #     by=WIJKVERANTWOORDELIJKEN_YEAR,
+    # #     ascending=True,
+    # #     na_position="first",
+    # # )
+    
+    # df[YEAR_COLUMN] = pd.to_numeric(df[YEAR_COLUMN], errors="coerce")
+    # df[WIJK_COLUMN.lower()] = pd.to_numeric(df[WIJK_COLUMN.lower()], errors="coerce")
+
+    # return (
+    #     df.sort_values(by=YEAR_COLUMN, ascending=True, na_position="first")
+    #     .drop_duplicates(subset=[WIJK_COLUMN.lower()], keep="last")
+    #     .sort_values(by=WIJK_COLUMN.lower(), na_position="last")
+    #     .reset_index(drop=True)
+    # )
+def sortWijkColumn(df):
+    col = WIJK_COLUMN.lower()
+    df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df.sort_values(by=col, na_position="last")
 
 def createDubbelRecordIfMoreWijken(df):
     df = df.copy()

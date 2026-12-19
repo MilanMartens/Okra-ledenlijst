@@ -1,10 +1,11 @@
 from pathlib import Path
+
 import pandas as pd
 from fpdf import FPDF
 from fpdf.fonts import FontFace
-from excel_parser import parse, calculate_members_dict
-from okra_constants import WIJK_COLUMN, BIRTH_COLUMN, SORT_VALUES
 
+from excel_parser import calculate_members_dict, parse
+from okra_constants import BIRTH_COLUMN, SORT_VALUES, WIJK_COLUMN
 
 OUTPUT_FOLDER = Path.home() / "Downloads" / "wijken"
 # Som = 190 mm: past binnen A4 staand met 10 mm zijmarges.

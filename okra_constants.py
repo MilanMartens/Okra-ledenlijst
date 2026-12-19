@@ -2,6 +2,8 @@ from pathlib import Path
 
 OUTPUT_FOLDER = Path.home() / "Downloads" / "wijken"
 WIJK_COLUMN = "Wijk"
+YEAR_COLUMN = "sinds jaar"
+
 BIRTH_COLUMN = "Geboorte datum"
 WIJKVERANTWOORDELIJKEN_YEAR = "sinds jaar"
 SORT_VALUES = ["Gemeente", "Adres"]

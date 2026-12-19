@@ -2,9 +2,10 @@ import threading
 import time
 import tkinter as tk
 from tkinter import filedialog
-import pygame
-from ledenlijstGenerator import OUTPUT_FOLDER, createPdf
 
+import pygame
+
+from menu_acties import ACTIES
 
 pygame.init()
 
@@ -37,11 +38,10 @@ tekst_font = pygame.font.SysFont("arial", 20)
 klein_font = pygame.font.SysFont("arial", 16)
 knop_font = pygame.font.SysFont("arial", 20, bold=True)
 
-knop = pygame.Rect(245, 270, 310, 60)
-
 # Mogelijke statussen: "wachten", "laden", "klaar", "fout"
 status = "wachten"
 foutmelding = ""
+gekozen_actie = None
 
 
 def log(bericht):
@@ -59,22 +59,25 @@ def kies_bestand():
     )
 
     log("Bestandskiezer heeft het pad teruggegeven.")
+
     return pad
 
 
-def verwerk_bestand(pad):
+def verwerk_bestand(pad, actie):
     global status, foutmelding
 
     log(f"Bestand gekozen: {pad}")
-    log("Parsing begint...")
+    log(f"Actie gestart: {actie['naam']}")
 
     start = time.perf_counter()
 
     try:
-        createPdf(pad)
+        # Voer de functie uit die bij de gekozen actie hoort.
+        actie["functie"](pad)
 
         duur = time.perf_counter() - start
-        log(f"Parsing klaar na {duur:.2f} seconden.")
+        log(f"Verwerking klaar na {duur:.2f} seconden.")
+
         status = "klaar"
 
     except Exception as fout:
@@ -88,6 +91,7 @@ def verwerk_bestand(pad):
 def teken_gecentreerde_tekst(tekst, font, kleur, midden_x, y):
     afbeelding = font.render(tekst, True, kleur)
     positie = afbeelding.get_rect(midtop=(midden_x, y))
+
     screen.blit(afbeelding, positie)
 
 
@@ -114,10 +118,39 @@ def splits_tekst(tekst, font, maximale_breedte):
     return regels
 
 
+def maak_knoppen():
+    """Maakt voor elke actie een knop."""
+    knoppen = []
+
+    knop_breedte = 420
+    knop_hoogte = 55
+    ruimte_tussen_knoppen = 15
+    start_y = 220
+
+    for index, actie in enumerate(ACTIES):
+        x = (BREEDTE - knop_breedte) // 2
+        y = start_y + index * (knop_hoogte + ruimte_tussen_knoppen)
+
+        rechthoek = pygame.Rect(
+            x,
+            y,
+            knop_breedte,
+            knop_hoogte,
+        )
+
+        knoppen.append((rechthoek, actie))
+
+    return knoppen
+
+
+knoppen = maak_knoppen()
+
+
 def teken_scherm():
     screen.fill(ACHTERGROND)
 
     kaart = pygame.Rect(80, 65, 640, 470)
+
     pygame.draw.rect(screen, KAART, kaart, border_radius=18)
     pygame.draw.rect(screen, RAND, kaart, width=1, border_radius=18)
 
@@ -130,24 +163,40 @@ def teken_scherm():
     )
 
     teken_gecentreerde_tekst(
-        "Kies een Excel-bestand om te beginnen.",
+        "Kies wat je wilt doen.",
         tekst_font,
         SUBTEKST,
         BREEDTE // 2,
         165,
     )
 
-    muis_op_knop = knop.collidepoint(pygame.mouse.get_pos())
+    muispositie = pygame.mouse.get_pos()
 
-    if muis_op_knop and status != "laden":
-        knop_kleur = BLAUW_HOVER
-    else:
-        knop_kleur = BLAUW
+    for knop, actie in knoppen:
+        muis_op_knop = knop.collidepoint(muispositie)
 
-    pygame.draw.rect(screen, knop_kleur, knop, border_radius=10)
+        if muis_op_knop and status != "laden":
+            knop_kleur = BLAUW_HOVER
+        else:
+            knop_kleur = BLAUW
 
-    knoptekst = knop_font.render("Kies je ledenlijst", True, WIT)
-    screen.blit(knoptekst, knoptekst.get_rect(center=knop.center))
+        pygame.draw.rect(
+            screen,
+            knop_kleur,
+            knop,
+            border_radius=10,
+        )
+
+        knoptekst = knop_font.render(
+            actie["naam"],
+            True,
+            WIT,
+        )
+
+        screen.blit(
+            knoptekst,
+            knoptekst.get_rect(center=knop.center),
+        )
 
     if status == "laden":
         aantal_puntjes = (pygame.time.get_ticks() // 400) % 4
@@ -158,27 +207,31 @@ def teken_scherm():
             tekst_font,
             BLAUW,
             BREEDTE // 2,
-            370,
+            390,
         )
 
-    elif status == "klaar":
+    elif status == "klaar" and gekozen_actie is not None:
         teken_gecentreerde_tekst(
-            "Klaar! Je bestanden staan in de map wijken.",
+            gekozen_actie["klaar_tekst"],
             tekst_font,
             GROEN,
             BREEDTE // 2,
-            365,
+            385,
         )
 
-        pad_regels = splits_tekst(str(OUTPUT_FOLDER), klein_font, 550)
+        pad_regels = splits_tekst(
+            str(gekozen_actie["uitvoer"]),
+            klein_font,
+            550,
+        )
 
-        for index, regel in enumerate(pad_regels):
+        for index, regel in enumerate(pad_regels[:3]):
             teken_gecentreerde_tekst(
                 regel,
                 klein_font,
                 SUBTEKST,
                 BREEDTE // 2,
-                405 + index * 22,
+                425 + index * 22,
             )
 
     elif status == "fout":
@@ -187,10 +240,14 @@ def teken_scherm():
             tekst_font,
             ROOD,
             BREEDTE // 2,
-            365,
+            385,
         )
 
-        fout_regels = splits_tekst(foutmelding, klein_font, 550)
+        fout_regels = splits_tekst(
+            foutmelding,
+            klein_font,
+            550,
+        )
 
         for index, regel in enumerate(fout_regels[:3]):
             teken_gecentreerde_tekst(
@@ -198,7 +255,7 @@ def teken_scherm():
                 klein_font,
                 ROOD,
                 BREEDTE // 2,
-                405 + index * 22,
+                425 + index * 22,
             )
 
     pygame.display.flip()
@@ -216,18 +273,22 @@ while running:
             and event.button == 1
             and status != "laden"
         ):
-            if knop.collidepoint(event.pos):
+            for knop, actie in knoppen:
+                if not knop.collidepoint(event.pos):
+                    continue
+
                 bestandspad = kies_bestand()
 
                 if bestandspad:
                     log("Thread wordt gestart...")
 
+                    gekozen_actie = actie
                     status = "laden"
                     foutmelding = ""
 
                     threading.Thread(
                         target=verwerk_bestand,
-                        args=(bestandspad,),
+                        args=(bestandspad, actie),
                         daemon=True,
                     ).start()
 
@@ -235,6 +296,8 @@ while running:
 
                 else:
                     log("Geen bestand gekozen.")
+
+                break
 
     teken_scherm()
     clock.tick(60)
