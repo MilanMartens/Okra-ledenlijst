@@ -1,4 +1,4 @@
-name: Build en Release Windows EXE
+name: Build en Release Ledenlijst EXE
 
 on:
   push:
