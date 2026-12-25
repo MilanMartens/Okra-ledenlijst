@@ -114,7 +114,7 @@ def draw_summary_table(
 def generate_wijk_pdf(df, wijk, output_path: Path, naam):
     member_dict = calculate_members_dict(df)
 
-    booklets = member_dict.get("A1", 0) + member_dict.get("A3", 0)
+    booklets = member_dict.get("A1", 0) + member_dict.get("A3", 0) + member_dict.get("PWZC", 0)
     newspaper = booklets + member_dict.get("B1", 0)
 
     pdf = FPDF(orientation="P", unit="mm", format="A4")
@@ -161,7 +161,7 @@ def generate_wijk_pdf(df, wijk, output_path: Path, naam):
         widths=table_widths,
         headers=("Omschrijving", "Aantal"),
         rows=[
-            ("krantjes", newspaper),
+            ("Krantjes", newspaper),
             ("Boekjes", booklets),
         ],
     )
@@ -207,7 +207,7 @@ def generate_wijk_pdf(df, wijk, output_path: Path, naam):
         "Gemeente",
         "Telefoon",
         WIJK_COLUMN,
-        "status",
+        "Status",
     ]
 
     pdf.set_font("Helvetica", size=7.5)
@@ -240,7 +240,7 @@ def generate_wijk_pdf(df, wijk, output_path: Path, naam):
     pdf.cell(
         0,
         5,
-        "OKRA boekje voor de A1 en A3 leden",
+        "OKRA boekje voor de A1, A3 en PWZC leden",
         new_x="LMARGIN",
         new_y="NEXT",
     )
@@ -248,7 +248,7 @@ def generate_wijk_pdf(df, wijk, output_path: Path, naam):
     pdf.cell(
         0,
         5,
-        "OKRA krantje voor A1, A3 en B1 leden",
+        "OKRA krantje voor A1, A3, PWZC en B1 leden",
         new_x="LMARGIN",
         new_y="NEXT",
     )
